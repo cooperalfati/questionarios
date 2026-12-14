@@ -14,7 +14,7 @@ const MANUAL = `
 
 ## Visão geral
 App web para criar questionários, convidar pessoas por e-mail e acompanhar as respostas.
-- Administradores entram com a conta Google (botão "Entrar com Google"). Só e-mails cadastrados como administradores têm acesso; os demais veem "Acesso restrito".
+- Administradores entram com a conta Google ("Entrar com Google") ou com conta Microsoft pessoal — Hotmail, Outlook.com, Live ("Entrar com Microsoft"). Contas Microsoft corporativas não são aceitas. Só e-mails cadastrados como administradores têm acesso; os demais veem "Acesso restrito".
 - Convidados NÃO fazem login: respondem pelo link pessoal recebido no e-mail.
 - Abas do administrador: "Questionários" (lista e editor) e "Respostas". A tela "Convidados" abre pelo botão "Convidados" no cartão de cada questionário.
 
@@ -43,7 +43,7 @@ App web para criar questionários, convidar pessoas por e-mail e acompanhar as r
 - "Adicionar e-mails": cole uma lista (separada por vírgula, ponto e vírgula ou um por linha; pode vir do Excel ou Outlook). O app separa os endereços e ignora repetidos.
 - Cada convidado recebe um link pessoal (#r-...). O link identifica a pessoa; ela não precisa de login. Não deve ser encaminhado.
 - Mensagem do convite: assunto e texto editáveis; use {titulo} para o nome do questionário e {link} para o link pessoal ({link} é obrigatório). "Salvar mensagem" e "Restaurar texto padrão".
-- Envio: "Enviar para quem ainda não recebeu" e "Reenviar aos pendentes" (quem recebeu e ainda não respondeu). O envio sai do Gmail do administrador logado, um e-mail por pessoa; no primeiro envio o Google pede autorização ("Enviar e-mail em seu nome"). Se o navegador bloquear a janela, é preciso permitir pop-ups.
+- Envio: "Enviar para quem ainda não recebeu" e "Reenviar aos pendentes" (quem recebeu e ainda não respondeu). O serviço de envio segue a conta do login: quem entrou com Google envia pelo Gmail; quem entrou com Microsoft envia pelo Outlook/Hotmail (o e-mail fica em Itens Enviados). Um e-mail por pessoa. No primeiro envio é pedida autorização para enviar e-mail em seu nome. Se o navegador bloquear a janela, é preciso permitir pop-ups. Conta Google sem Gmail (criada com e-mail de outro provedor) dá o erro "Mail service not enabled": nesse caso, entrar com Microsoft (se for Hotmail/Outlook) ou usar "Copiar e-mails e links dos pendentes".
 - Sem Gmail: "Copiar e-mails e links dos pendentes" e "Copiar link" de cada pessoa, para enviar por outro meio.
 - Tabela "Lista de convidados": e-mail, Situação (Respondeu ou Pendente), data do convite enviado (ou "Não enviado"), "Copiar link" e "Remover" (pede confirmação; o link pessoal dele deixa de valer).
 - Limites: o Gmail tem limite diário de envios; se atingir, espere e use "Enviar para quem ainda não recebeu".

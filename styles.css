@@ -284,3 +284,4 @@ body:has(#v-login:not([hidden])) main{min-height:calc(100vh - 90px)}
 .ia-top .btn{white-space:nowrap}
 .grecaptcha-badge{visibility:hidden}
 .ia-aviso a{color:inherit}
+.login .ms-btn{margin-top:10px}

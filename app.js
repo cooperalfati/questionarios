@@ -1205,7 +1205,7 @@ async function entrar(tipo){
   }
 }
 $('#btn-entrar').addEventListener('click', () => entrar('google'));
-$('#btn-entrar-ms').addEventListener('click', () => entrar('microsoft'));
+$('#btn-entrar-ms')?.addEventListener('click', () => entrar('microsoft'));
 $('#btn-sair').addEventListener('click', async () => {
   if (editDirty && !$('#btn-sair').classList.contains('armed')){
     const b = $('#btn-sair'); b.classList.add('armed'); b.textContent = 'Sair sem salvar?';

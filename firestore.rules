@@ -17,8 +17,9 @@ service cloud.firestore {
         && request.auth.token.email.lower() in get(/databases/$(database)/documents/config/admins).data.emails;
     }
 
+    // Lista de administradores: só eles leem (quem não é administrador recebe "Acesso restrito")
     match /config/admins {
-      allow read: if logado();
+      allow read: if isAdmin();
       allow write: if isAdmin();
     }
 

@@ -1215,7 +1215,7 @@ $('#btn-sair').addEventListener('click', async () => {
   await signOut(auth);
   location.replace(location.pathname);
 });
-getRedirectResult(auth).then(guardarTokenMs).catch(() => {});
+getRedirectResult(auth).then(r => { if (r && r.providerId === 'microsoft.com') guardarTokenMs(r); }).catch(() => {});
 
 /* ---------- convidado: responde pelo link pessoal, sem login ---------- */
 const MATCH_TOKEN = /^#r-([0-9a-f]{32})$/.exec(location.hash);
@@ -1347,7 +1347,7 @@ else onAuthStateChanged(auth, async u => {
   $('#tab-questionarios').hidden = false;
   $('#tab-respostas').hidden = false;
   route();
-  import('./assistente.js?v=20261214a')
+  import('./assistente.js?v=20261214b')
     .then(m => m.montarAssistente({app:fbApp, contexto:contextoIA, quem:eu.nome}))
     .catch(e => console.error('[assistente]', e));
 

@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged, reauthenticateWithPopup } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged, reauthenticateWithPopup } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, query, where, writeBatch } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -781,9 +781,50 @@ async function copiar(btn, texto, rotulo){
   setTimeout(() => { btn.textContent = rotulo; }, 2500);
 }
 
-const nomeServico = () => 'Gmail';
-const tokenEnvio = () => tokenGmail();
-const enviarEmail = (para, assunto, corpo) => enviarGmail(para, assunto, corpo);
+/* ---------- serviço de envio: segue a conta do login (Google → Gmail, Microsoft → Outlook/Hotmail) ---------- */
+const SERVICOS = {gmail:'Gmail', outlook:'Outlook/Hotmail'};
+const loginMicrosoft = () => { const u = auth.currentUser; return !!(u && (u.providerData || []).some(x => x.providerId === 'microsoft.com')); };
+const servicoAtual = () => loginMicrosoft() ? 'outlook' : 'gmail';
+const nomeServico = () => SERVICOS[servicoAtual()];
+const tokenEnvio = () => servicoAtual() === 'outlook' ? tokenOutlook() : tokenGmail();
+const enviarEmail = (para, assunto, corpo) => servicoAtual() === 'outlook' ? enviarOutlook(para, assunto, corpo) : enviarGmail(para, assunto, corpo);
+const contaEnvio = () => eu.email;
+
+/* Login Microsoft: só contas pessoais (Hotmail, Outlook.com, Live). Contas de organizações ficam de fora,
+   porque nelas o e-mail é definido pela própria organização e não serve para identificar o administrador. */
+const MS_ESCOPOS = ['User.Read', 'Mail.Send'];
+function provMicrosoft(extra = {}){
+  const p = new OAuthProvider('microsoft.com');
+  for (const e of MS_ESCOPOS) p.addScope(e);
+  p.setCustomParameters({tenant:'consumers', ...extra});
+  return p;
+}
+/* Envio pelo Outlook/Hotmail: token da Microsoft (permissão Mail.Send) e API Microsoft Graph */
+let msToken = null, msExp = 0;
+function guardarTokenMs(r){
+  const cred = r && OAuthProvider.credentialFromResult(r);
+  if (cred && cred.accessToken){ msToken = cred.accessToken; msExp = Date.now() + 50 * 60 * 1000; }
+}
+async function tokenOutlook(){
+  if (msToken && Date.now() < msExp) return msToken;
+  const r = await reauthenticateWithPopup(auth.currentUser, provMicrosoft({login_hint:eu.email}));
+  guardarTokenMs(r);
+  if (!msToken) throw {code:'sem_token'};
+  return msToken;
+}
+async function enviarOutlook(para, assunto, corpo){
+  const token = await tokenOutlook();
+  const r = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+    method:'POST',
+    headers:{'Authorization':'Bearer ' + token, 'Content-Type':'application/json'},
+    body:JSON.stringify({message:{subject:assunto, body:{contentType:'Text', content:corpo}, toRecipients:[{emailAddress:{address:para}}]}, saveToSentItems:true})
+  });
+  if (r.ok) return;
+  let det = '';
+  try { const j = await r.json(); det = j && j.error && (j.error.message || j.error.code) || ''; } catch {}
+  if (r.status === 401){ msToken = null; throw {code:'expirou'}; }
+  throw {code:'gmail_' + r.status, message:det};
+}
 
 /* Envio pelo Gmail do administrador: pede a permissão gmail.send no login Google
    e chama a API do Gmail direto do navegador, com a conta de quem está logado. */
@@ -833,7 +874,8 @@ async function enviarGmail(para, assunto, corpo){
   throw {code:'gmail_' + r.status, message:det};
 }
 function erroGmail(e){
-  const c = e && e.code, sv = nomeServico(), conta = 'Google';
+  const c = e && e.code, sv = nomeServico(), conta = servicoAtual() === 'outlook' ? 'Microsoft' : 'Google';
+  if (/Mail service not enabled/i.test(String(e && e.message))) return 'Esta conta Google não tem Gmail. Saia e entre com “Entrar com Microsoft” (Hotmail/Outlook) para enviar pelo Outlook, ou use “Copiar e-mails e links dos pendentes”.';
   if (c === 'auth/popup-blocked') return 'O navegador bloqueou a janela de autorização. Permita pop-ups para este site e clique de novo.';
   if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return 'A janela de autorização foi fechada antes de liberar o envio.';
   if (c === 'auth/user-mismatch') return 'Autorize com a mesma conta ' + conta + ' com que você entrou no app.';
@@ -957,7 +999,7 @@ async function renderConvidados(){
     enviando = false;
     msgEnvio = erro
       ? {qid:q.id, tipo:'err', texto:(ok ? `${ok} enviado(s). ` : '') + erroGmail(erro)}
-      : {qid:q.id, tipo:'ok', texto:`${ok} convite(s) enviado(s) por ${eu.email}.`};
+      : {qid:q.id, tipo:'ok', texto:`${ok} convite(s) enviado(s) por ${contaEnvio()} (${nomeServico()}).`};
     renderConvidados();
   };
   stEnv.classList.add('st-env');
@@ -1144,20 +1186,26 @@ function mostrarLogin(msg){
   $('#v-login').hidden = false;
   $('#login-msg').textContent = msg || '';
 }
-async function entrar(){
-  const prov = new GoogleAuthProvider();
-  prov.setCustomParameters({prompt:'select_account'});
+async function entrar(tipo){
+  const ms = tipo === 'microsoft';
+  const prov = ms ? provMicrosoft({prompt:'select_account'}) : new GoogleAuthProvider();
+  if (!ms) prov.setCustomParameters({prompt:'select_account'});
   $('#login-msg').textContent = '';
-  try { await signInWithPopup(auth, prov); }
+  try { const r = await signInWithPopup(auth, prov); if (ms) guardarTokenMs(r); }
   catch (e){
     if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return signInWithRedirect(auth, prov);
     if (e && e.code === 'auth/popup-closed-by-user') return;
     $('#login-msg').textContent = e && e.code === 'auth/unauthorized-domain'
       ? 'Este endereço não está autorizado no Firebase (Authentication → Configurações → Domínios autorizados).'
-      : 'Não foi possível entrar agora. Tente novamente.';
+      : e && e.code === 'auth/account-exists-with-different-credential'
+        ? 'Este e-mail já entra no app pelo outro botão (' + (ms ? 'Google' : 'Microsoft') + '). Use o mesmo botão de antes.'
+        : e && e.code === 'auth/operation-not-allowed'
+          ? 'O login com ' + (ms ? 'Microsoft' : 'Google') + ' ainda não está ativado no Firebase.'
+          : 'Não foi possível entrar agora. Tente novamente.';
   }
 }
-$('#btn-entrar').addEventListener('click', entrar);
+$('#btn-entrar').addEventListener('click', () => entrar('google'));
+$('#btn-entrar-ms').addEventListener('click', () => entrar('microsoft'));
 $('#btn-sair').addEventListener('click', async () => {
   if (editDirty && !$('#btn-sair').classList.contains('armed')){
     const b = $('#btn-sair'); b.classList.add('armed'); b.textContent = 'Sair sem salvar?';
@@ -1167,7 +1215,7 @@ $('#btn-sair').addEventListener('click', async () => {
   await signOut(auth);
   location.replace(location.pathname);
 });
-getRedirectResult(auth).catch(() => {});
+getRedirectResult(auth).then(guardarTokenMs).catch(() => {});
 
 /* ---------- convidado: responde pelo link pessoal, sem login ---------- */
 const MATCH_TOKEN = /^#r-([0-9a-f]{32})$/.exec(location.hash);
@@ -1299,7 +1347,7 @@ else onAuthStateChanged(auth, async u => {
   $('#tab-questionarios').hidden = false;
   $('#tab-respostas').hidden = false;
   route();
-  import('./assistente.js?v=20261126g')
+  import('./assistente.js?v=20261214a')
     .then(m => m.montarAssistente({app:fbApp, contexto:contextoIA, quem:eu.nome}))
     .catch(e => console.error('[assistente]', e));
 
